@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlmodel import Session, SQLModel, create_engine, select
@@ -39,7 +40,12 @@ app = FastAPI(title="HangarOS API", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        f"http://localhost:{settings.port}",
+        f"http://127.0.0.1:{settings.port}",
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -47,6 +53,17 @@ app.add_middleware(
 # Serve thumbnails and raw STL files directly to the browser
 app.mount("/vault/thumbs", StaticFiles(directory=settings.media_thumbs), name="thumbs")
 app.mount("/vault/parts", StaticFiles(directory=settings.parts_dir), name="parts")
+
+
+@app.get("/api/health")
+def health_check():
+    return {
+        "status": "ok",
+        "version": app.version,
+        "vault_dir": str(settings.vault_dir),
+        "default_slicer": settings.default_slicer,
+        "frontend_built": (settings.frontend_dist / "index.html").is_file(),
+    }
 
 
 # --- Request Schemas ---
@@ -252,3 +269,22 @@ def create_bf_config(drone_id: int, payload: BFConfigCreate, session: Session = 
     session.commit()
     session.refresh(config)
     return config
+
+
+# --- Single-Server Production Frontend (frontend/dist) ---
+if (settings.frontend_dist / "index.html").is_file():
+    assets_dir = settings.frontend_dist / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="frontend-assets")
+
+    dist_root = settings.frontend_dist.resolve()
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str):
+        if full_path.startswith(("api/", "vault/")) or full_path in ("api", "vault"):
+            raise HTTPException(404, "Not found")
+        if full_path:
+            candidate = (dist_root / full_path).resolve()
+            if candidate.is_file() and dist_root in candidate.parents:
+                return FileResponse(candidate)
+        return FileResponse(dist_root / "index.html")

@@ -1,4 +1,14 @@
-export const API_BASE = "http://localhost:8000";
+export const API_BASE =
+  import.meta.env.VITE_API_BASE ??
+  (import.meta.env.DEV ? "http://localhost:8000" : "");
+
+export interface HealthStatus {
+  status: string;
+  version: string;
+  vault_dir: string;
+  default_slicer: string;
+  frontend_built: boolean;
+}
 
 export type BuildStatus = "Active" | "Bench" | "Retired";
 export type QualStatus = "dev" | "test" | "prod";
@@ -70,6 +80,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getHealth: () => request<HealthStatus>("/api/health"),
+
   listDrones: () => request<DroneItem[]>("/api/drones"),
 
   createDrone: (data: {

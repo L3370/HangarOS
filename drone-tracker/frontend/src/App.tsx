@@ -94,6 +94,7 @@ export default function App() {
   });
 
   const [selectedSourceFiles, setSelectedSourceFiles] = useState<string[]>([]);
+  const [vaultDirLabel, setVaultDirLabel] = useState<string>("~/DroneCatalog");
   const [vaultBaseDir, setVaultBaseDir] = useState<string>(
     "~/DroneCatalog/parts"
   );
@@ -112,12 +113,17 @@ export default function App() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [dList, pList] = await Promise.all([
+      const [dList, pList, health] = await Promise.all([
         api.listDrones(),
         api.listParts(),
+        api.getHealth().catch(() => null),
       ]);
       setDrones(dList);
       setParts(pList);
+      if (health?.vault_dir) {
+        setVaultDirLabel(health.vault_dir);
+        setVaultBaseDir(`${health.vault_dir}/parts`);
+      }
       setApiOnline(true);
     } catch {
       setApiOnline(false);
@@ -349,7 +355,7 @@ export default function App() {
                   HangarOS
                 </span>
                 <span className="block text-[11px] font-mono text-zinc-500">
-                  ~/DroneCatalog
+                  {vaultDirLabel}
                 </span>
               </div>
             </button>
@@ -397,7 +403,7 @@ export default function App() {
                   apiOnline ? "bg-emerald-400" : "bg-rose-400"
                 }`}
               />
-              {apiOnline ? "FastAPI :8000" : "Backend Offline"}
+              {apiOnline ? "HangarOS Online" : "Backend Offline"}
             </span>
             <button
               onClick={() => void refreshAll()}
@@ -412,11 +418,9 @@ export default function App() {
 
       {!apiOnline && (
         <div className="bg-rose-950/60 border-b border-rose-800/60 px-6 py-3 text-sm text-rose-200 text-center">
-          FastAPI backend is not reachable at{" "}
-          <code className="font-mono text-rose-100">http://localhost:8000</code>.
-          Start it in <code className="font-mono">backend/</code> with{" "}
+          HangarOS backend is not reachable. Start it from the repo root with{" "}
           <code className="font-mono bg-rose-900/60 px-2 py-0.5 rounded">
-            uv run uvicorn app.main:app --reload --port 8000
+            ./start.sh
           </code>
         </div>
       )}
