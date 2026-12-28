@@ -1,5 +1,4 @@
-# Local user data vault (never commit user data or databases)
-DroneCatalog/
+# Local database files (never commit SQLite databases)
 *.db
 *.db-shm
 *.db-wal
